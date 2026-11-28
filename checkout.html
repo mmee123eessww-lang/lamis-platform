@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إتمام الطلب - منصة لميس</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/theme-pastel.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header"><h1>📦 إتمام الطلب</h1><a href="/cart.html">← السلة</a></header>
+    <div class="card">
+      <label>الاسم الكامل
+        <input type="text" id="cust-name" class="btn" style="width:100%;margin:4px 0 12px;">
+      </label>
+      <label>رقم الهاتف
+        <input type="tel" id="cust-phone" class="btn" style="width:100%;margin:4px 0 12px;">
+      </label>
+      <label>العنوان الكامل
+        <textarea id="cust-address" class="btn" style="width:100%;margin:4px 0 12px;"></textarea>
+      </label>
+      <label>ملاحظات (اختياري)
+        <input type="text" id="cust-notes" class="btn" style="width:100%;margin:4px 0 12px;">
+      </label>
+      <label style="display:flex;gap:8px;align-items:center;margin:16px 0;">
+        <input type="checkbox" id="fraud-pledge">
+        أتعهد باستلام الطلب ودفع المبلغ عند الاستلام. الطلب الوهمي يعرّض حسابي للحظر.
+      </label>
+      <button class="btn" id="place-btn">تأكيد الطلب (الدفع عند الاستلام)</button>
+      <p id="order-msg" style="margin-top:12px;"></p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/supabase-client.js"></script>
+  <script src="/js/cart.js"></script>
+  <script>
+    document.getElementById("place-btn").addEventListener("click", async () => {
+      const msg = document.getElementById("order-msg");
+      msg.style.color = "red";
+      msg.textContent = "";
+
+      const user = await getCurrentUser();
+      if (!user) { window.location.href = "/login.html"; return; }
+
+      const cart = getCart();
+      if (cart.items.length === 0) { msg.textContent = "السلة فارغة"; return; }
+      if (!document.getElementById("fraud-pledge").checked) {
+        msg.textContent = "يجب الموافقة على التعهد"; return;
+      }
+
+      const payload = cart.items.map(i => ({
+        tenant_id: i.tenant_id, product_id: i.product_id, quantity: i.quantity
+      }));
+
+      document.getElementById("place-btn").disabled = true;
+
+      const { data, error } = await supabase.rpc("place_order", {
+        p_cart: payload,
+        p_customer_name: document.getElementById("cust-name").value,
+        p_customer_phone: document.getElementById("cust-phone").value,
+        p_customer_address: document.getElementById("cust-address").value,
+        p_customer_notes: document.getElementById("cust-notes").value,
+        p_fraud_pledge: true
+      });
+
+      document.getElementById("place-btn").disabled = false;
+
+      if (error) {
+        msg.textContent = "خطأ: " + error.message;
+        return;
+      }
+      localStorage.removeItem(CART_KEY);
+      msg.style.color = "green";
+      msg.textContent = "✅ تم إرسال طلبك بنجاح! سيتم التواصل معك قريباً.";
+    });
+  </script>
+</body>
+</html>
