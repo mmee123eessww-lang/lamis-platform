@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>السلة - منصة لميس</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/theme-pastel.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header"><h1>🛒 السلة</h1><a href="/">← المتاجر</a></header>
+    <div id="cart-content"></div>
+    <div id="cart-total" style="margin-top:24px;text-align:left;"></div>
+    <a href="/checkout.html" class="btn" id="checkout-btn" style="margin-top:16px;">إتمام الطلب</a>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/supabase-client.js"></script>
+  <script src="/js/cart.js"></script>
+  <script>
+    function renderCart() {
+      const groups = groupCartByTenant();
+      const container = document.getElementById("cart-content");
+      if (groups.length === 0) {
+        container.innerHTML = "<p>السلة فارغة.</p>";
+        document.getElementById("checkout-btn").style.display = "none";
+        document.getElementById("cart-total").innerHTML = "";
+        return;
+      }
+      let grandTotal = 0;
+      container.innerHTML = groups.map(g => {
+        const total = g.subtotal + g.delivery_fee;
+        grandTotal += total;
+        return `
+          <div class="cart-tenant">
+            <h3>${g.tenant_name}</h3>
+            ${g.items.map(i => `
+              <div class="cart-item">
+                <img src="${i.image || 'https://via.placeholder.com/60'}">
+                <div style="flex:1;">
+                  <strong>${i.name}</strong><br>
+                  <span>${i.price} د.ع</span>
+                </div>
+                <input type="number" class="qty-input" value="${i.quantity}" min="1">
+                <button class="btn btn-outline remove-btn" data-id="${i.product_id}">حذف</button>
+              </div>
+            `).join("")}
+            <p>التوصيل: ${g.delivery_fee} د.ع</p>
+            <p><strong>مجموع المتجر: ${total} د.ع</strong></p>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("cart-total").innerHTML = `<h2>المجموع الكلي: ${grandTotal} د.ع</h2>`;
+
+      container.querySelectorAll(".qty-input").forEach(inp => {
+        inp.addEventListener("change", (e) => {
+          const pid = e.target.closest(".cart-item").querySelector(".remove-btn").getAttribute("data-id");
+          updateQuantity(pid, e.target.value);
+          renderCart();
+        });
+      });
+      container.querySelectorAll(".remove-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          removeFromCart(btn.getAttribute("data-id"));
+          renderCart();
+        });
+      });
+    }
+    renderCart();
+    updateCartCount();
+  </script>
+</body>
+</html>
