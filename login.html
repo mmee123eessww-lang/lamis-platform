@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دخول - منصة لميس</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/theme-pastel.css">
+</head>
+<body>
+  <div class="container" style="max-width:420px;margin-top:60px;">
+    <h1 style="text-align:center;">منصة لميس</h1>
+    <div class="card" id="login-card">
+      <h2>تسجيل الدخول</h2>
+      <input type="email" id="email" placeholder="البريد الإلكتروني" class="btn" style="width:100%;margin:8px 0;">
+      <input type="password" id="password" placeholder="كلمة المرور" class="btn" style="width:100%;margin:8px 0;">
+      <button class="btn" style="width:100%;" id="login-btn">دخول</button>
+      <p style="text-align:center;margin-top:12px;">ليس لديك حساب؟ <a href="#" id="show-signup">إنشاء حساب</a></p>
+    </div>
+    <div class="card" id="signup-card" style="display:none;">
+      <h2>إنشاء حساب</h2>
+      <input type="text" id="su-name" placeholder="الاسم الكامل" class="btn" style="width:100%;margin:8px 0;">
+      <input type="email" id="su-email" placeholder="البريد الإلكتروني" class="btn" style="width:100%;margin:8px 0;">
+      <input type="tel" id="su-phone" placeholder="رقم الهاتف" class="btn" style="width:100%;margin:8px 0;">
+      <input type="password" id="su-password" placeholder="كلمة المرور" class="btn" style="width:100%;margin:8px 0;">
+      <select id="su-role" class="btn" style="width:100%;margin:8px 0;">
+        <option value="customer">زبون</option>
+        <option value="merchant">تاجر</option>
+      </select>
+      <button class="btn" style="width:100%;" id="signup-btn">إنشاء الحساب</button>
+      <p style="text-align:center;margin-top:12px;"><a href="#" id="show-login">← رجوع لتسجيل الدخول</a></p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/supabase-client.js"></script>
+  <script src="/js/auth.js"></script>
+  <script>
+    document.getElementById("show-signup").addEventListener("click", (e) => {
+      e.preventDefault();
+      document.getElementById("login-card").style.display = "none";
+      document.getElementById("signup-card").style.display = "block";
+    });
+    document.getElementById("show-login").addEventListener("click", (e) => {
+      e.preventDefault();
+      document.getElementById("signup-card").style.display = "none";
+      document.getElementById("login-card").style.display = "block";
+    });
+
+    document.getElementById("login-btn").addEventListener("click", async () => {
+      try {
+        await signIn(document.getElementById("email").value, document.getElementById("password").value);
+        const user = await getCurrentUser();
+        const profile = await getProfile(user.id);
+        if (profile?.role === "admin") window.location.href = "/admin-dashboard.html";
+        else if (profile?.role === "merchant") window.location.href = "/merchant-dashboard.html";
+        else window.location.href = "/";
+      } catch (e) { alert("خطأ: " + e.message); }
+    });
+
+    document.getElementById("signup-btn").addEventListener("click", async () => {
+      try {
+        await signUp(
+          document.getElementById("su-email").value,
+          document.getElementById("su-password").value,
+          document.getElementById("su-name").value,
+          document.getElementById("su-phone").value,
+          document.getElementById("su-role").value
+        );
+        alert("تم إنشاء الحساب! سيتم توجيهك...");
+        const user = await getCurrentUser();
+        const profile = user ? await getProfile(user.id) : null;
+        if (profile?.role === "merchant") window.location.href = "/merchant-dashboard.html";
+        else if (profile?.role === "admin") window.location.href = "/admin-dashboard.html";
+        else window.location.href = "/";
+      } catch (e) { alert("خطأ: " + e.message); }
+    });
+  </script>
+</body>
+</html>
