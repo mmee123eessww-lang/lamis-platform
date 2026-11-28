@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>منصة لميس - المتاجر</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link id="theme-stylesheet" rel="stylesheet" href="/css/theme-pastel.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>🛍️ منصة لميس</h1>
+      <nav style="display:flex;gap:16px;align-items:center;">
+        <a href="/cart.html" class="cart-icon">🛒 <span class="cart-count">0</span></a>
+        <a href="/login.html" id="auth-link">دخول</a>
+      </nav>
+    </header>
+    <h2>المتاجر</h2>
+    <div id="stores-grid" class="grid"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/supabase-client.js"></script>
+  <script src="/js/cart.js"></script>
+  <script>
+    (async function init() {
+      updateCartCount();
+      const user = await getCurrentUser();
+      if (user) {
+        const profile = await getProfile(user.id);
+        const link = document.getElementById("auth-link");
+        if (profile?.role === "admin") link.href = "/admin-dashboard.html";
+        else if (profile?.role === "merchant") link.href = "/merchant-dashboard.html";
+        else link.href = "/cart.html";
+        link.textContent = "حسابي";
+      }
+
+      const { data: stores } = await supabase
+        .from("tenants")
+        .select("id, store_name, store_slug, logo_url, theme")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false });
+
+      const grid = document.getElementById("stores-grid");
+      if (!stores || stores.length === 0) {
+        grid.innerHTML = "<p>لا توجد متاجر بعد.</p>";
+        return;
+      }
+      grid.innerHTML = stores.map(s => `
+        <div class="card">
+          <img src="${s.logo_url || 'https://via.placeholder.com/80'}" class="store-logo" alt="${s.store_name}">
+          <h3>${s.store_name}</h3>
+          <a href="/store.html?slug=${s.store_slug}" class="btn">دخول المتجر</a>
+        </div>
+      `).join("");
+    })();
+  </script>
+</body>
+</html>
