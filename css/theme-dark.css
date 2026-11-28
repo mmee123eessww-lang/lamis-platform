@@ -1,0 +1,10 @@
+:root {
+  --primary: #C9A84C;
+  --accent: #C9A84C;
+  --bg: #1A1A1A;
+  --text: #F0E6D2;
+  --card-bg: #252525;
+  --border: #3A3A3A;
+}
+body { background: var(--bg); color: var(--text); }
+.card { background: var(--card-bg); }
