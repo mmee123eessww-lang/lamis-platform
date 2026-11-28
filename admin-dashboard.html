@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة الإدارة - منصة لميس</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/theme-pastel.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>👑 لوحة الإدارة</h1>
+      <a href="#" id="logout-link">تسجيل الخروج</a>
+    </header>
+
+    <h2>التجار</h2>
+    <div id="tenants-table" style="overflow-x:auto;"></div>
+
+    <h2 style="margin-top:32px;">طلبات الشحن المعلقة</h2>
+    <div id="topups-list"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/supabase-client.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/admin.js"></script>
+  <script>
+    document.getElementById("logout-link").addEventListener("click", (e) => {
+      e.preventDefault();
+      signOut();
+    });
+
+    async function loadTenants() {
+      const tenants = await getAllTenants();
+      const table = document.getElementById("tenants-table");
+      if (tenants.length === 0) { table.innerHTML = "<p>لا يوجد تجار بعد.</p>"; return; }
+      table.innerHTML = `
+        <table class="table">
+          <thead><tr>
+            <th>#</th><th>اسم المتجر</th><th>الرابط</th>
+            <th>الرصيد</th><th>العمولة</th><th>الحالة</th><th>إجراءات</th>
+          </tr></thead>
+          <tbody>
+            ${tenants.map(t => `
+              <tr>
+                <td>${t.serial_number}</td>
+                <td>${t.store_name}</td>
+                <td><a href="/store.html?slug=${t.store_slug}" target="_blank">${t.store_slug}</a></td>
+                <td>${t.balance_orders}</td>
+                <td>${t.commission_owed}</td>
+                <td>${t.is_active ? '<span class="badge badge-green">نشط</span>' : '<span class="badge badge-red">موقوف</span>'}</td>
+                <td>
+                  <button class="btn btn-outline reset-comm" data-id="${t.id}">تصفير العمولة</button>
+                  <button class="btn btn-outline enter-store" data-slug="${t.store_slug}">دخول المتجر</button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+      document.querySelectorAll(".reset-comm").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("تصفير العمولة لهذا التاجر؟")) return;
+          const { data, error } = await supabase.rpc("reset_commission", { p_tenant_id: btn.getAttribute("data-id") });
+          if (error) { alert(error.message); return; }
+          alert(`تم تصفير ${data.cleared_amount} د.ع`);
+          loadTenants();
+        });
+      });
+      document.querySelectorAll(".enter-store").forEach(btn => {
+        btn.addEventListener("click", () => window.open(`/store.html?slug=${btn.getAttribute("data-slug")}`, "_blank"));
+      });
+    }
+
+    async function loadTopups() {
+      const topups = await getPendingTopups();
+      const div = document.getElementById("topups-list");
+      if (topups.length === 0) { div.innerHTML = "<p>لا توجد طلبات شحن معلقة.</p>"; return; }
+      div.innerHTML = topups.map(t => `
+        <div class="cart-tenant">
+          <p><strong>${t.tenants.store_name}</strong> — طلب ${t.requested_orders} رصيد بمبلغ ${t.amount_iqd} د.ع</p>
+          <button class="btn confirm-topup" data-id="${t.id}">تأكيد الشحن</button>
+          <button class="btn btn-outline reject-topup" data-id="${t.id}">رفض</button>
+        </div>
+      `).join("");
+      document.querySelectorAll(".confirm-topup").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const { data, error } = await supabase.rpc("confirm_topup", { p_topup_id: btn.getAttribute("data-id") });
+          if (error) { alert(error.message); return; }
+          alert(`تم الشحن. تم فتح ${data.newly_unlocked} طلب معلق تلقائياً.`);
+          loadTenants();
+          loadTopups();
+        });
+      });
+      document.querySelectorAll(".reject-topup").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          await supabase.from("topup_requests").update({ status: "rejected" }).eq("id", btn.getAttribute("data-id"));
+          loadTopups();
+        });
+      });
+    }
+
+    (async function init() {
+      const user = await requireAuth();
+      if (!user) return;
+      const profile = await getProfile(user.id);
+      if (!profile || profile.role !== "admin") { window.location.href = "/"; return; }
+      await loadTenants();
+      await loadTopups();
+    })();
+  </script>
+</body>
+</html>
