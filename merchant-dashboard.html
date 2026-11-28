@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة التاجر - منصة لميس</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/theme-pastel.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>📊 لوحة التاجر</h1>
+      <a href="#" id="logout-link">تسجيل الخروج</a>
+    </header>
+
+    <div id="no-store" style="display:none;">
+      <div class="card">
+        <h2>أنشئ متجرك</h2>
+        <p style="color:#666;margin-bottom:12px;">هذه أول مرة تدخلين، لم تنشئي متجرك بعد. املئي البيانات التالية:</p>
+        <input type="text" id="ns-name" placeholder="اسم المتجر" class="btn" style="width:100%;margin:4px 0;">
+        <input type="text" id="ns-slug" placeholder="رابط المتجر بالإنجليزية (مثال: my-store)" class="btn" style="width:100%;margin:4px 0;">
+        <textarea id="ns-desc" placeholder="وصف المتجر (اختياري)" class="btn" style="width:100%;margin:4px 0;"></textarea>
+        <input type="number" id="ns-delivery" placeholder="سعر التوصيل بالدينار (مثال: 4000)" class="btn" style="width:100%;margin:4px 0;">
+        <select id="ns-theme" class="btn" style="width:100%;margin:4px 0;">
+          <option value="pastel">ثيم الباستيل (ناعم)</option>
+          <option value="dark">ثيم داكن (فخم)</option>
+        </select>
+        <p id="ns-msg" style="color:red;margin:8px 0;"></p>
+        <button class="btn" id="create-store-btn">إنشاء المتجر</button>
+      </div>
+    </div>
+
+    <div id="dashboard" style="display:none;">
+      <div id="stats" class="grid" style="margin-bottom:24px;"></div>
+
+      <div class="card">
+        <h2>المنتجات</h2>
+        <button class="btn" id="show-add-product">+ إضافة منتج</button>
+        <div id="add-product-form" style="display:none;margin-top:16px;">
+          <input type="text" id="p-name" placeholder="اسم المنتج" class="btn" style="width:100%;margin:4px 0;">
+          <input type="number" id="p-price" placeholder="السعر بالدينار" class="btn" style="width:100%;margin:4px 0;">
+          <input type="number" id="p-stock" placeholder="الكمية المتوفرة" class="btn" style="width:100%;margin:4px 0;">
+          <textarea id="p-desc" placeholder="الوصف (اختياري)" class="btn" style="width:100%;margin:4px 0;"></textarea>
+          <button class="btn" id="save-product-btn">حفظ</button>
+        </div>
+        <div id="products-list" style="margin-top:16px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>الطلبات الواردة</h2>
+        <div id="orders-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>الرصيد والعمولة</h2>
+        <div id="balance-info"></div>
+        <div style="margin-top:16px;">
+          <input type="number" id="topup-orders" placeholder="عدد الطلبات المطلوبة (مثلاً 500)" class="btn" style="width:100%;margin:4px 0;">
+          <p id="topup-cost" style="font-weight:bold;"></p>
+          <button class="btn" id="topup-btn">طلب شحن الرصيد</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/supabase-client.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/merchant.js"></script>
+  <script>
+    let currentUser = null;
+    let currentTenant = null;
+
+    document.getElementById("logout-link").addEventListener("click", (e) => {
+      e.preventDefault();
+      signOut();
+    });
+
+    async function loadDashboard() {
+      const { data: products } = await supabase
+        .from("products").select("*")
+        .eq("tenant_id", currentTenant.id)
+        .order("display_order");
+
+      document.getElementById("products-list").innerHTML = (products || []).map(p => `
+        <div class="cart-item">
+          <strong style="flex:1;">${p.name}</strong>
+          <span>${p.price} د.ع</span>
+          <span style="color:${p.stock === 0 ? 'red' : '#666'};">المخزون: ${p.stock}</span>
+          <button class="btn btn-outline del-product" data-id="${p.id}">حذف</button>
+        </div>
+      `).join("") || "<p>لا توجد منتجات بعد.</p>";
+
+      document.querySelectorAll(".del-product").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("حذف المنتج؟")) return;
+          await supabase.from("products").delete().eq("id", btn.getAttribute("data-id"));
+          loadDashboard();
+        });
+      });
+
+      const { data: subOrders } = await supabase
+        .from("sub_orders").select("*, order_items(*)")
+        .eq("tenant_id", currentTenant.id)
+        .order("created_at", { ascending: false });
+
+      document.getElementById("orders-list").innerHTML = (subOrders || []).map(so => `
+        <div class="cart-tenant">
+          <p><strong>طلب #${so.id.slice(0,8)}</strong>
+            <span class="badge ${so.status === 'locked' ? 'badge-red' : 'badge-green'}">${so.status === 'locked' ? 'مقفل - اشحني الرصيد' : 'مفتوح'}</span>
+          </p>
+          <p>المجموع: ${so.total} د.ع | العمولة: ${so.commission_total} د.ع</p>
+          <ul>${(so.order_items || []).map(i => `<li>${i.product_name} × ${i.quantity} — ${i.line_total} د.ع</li>`).join("")}</ul>
+        </div>
+      `).join("") || "<p>لا توجد طلبات بعد.</p>";
+    }
+
+    async function refreshStats() {
+      const { data: t } = await supabase.from("tenants").select("*").eq("id", currentTenant.id).single();
+      currentTenant = t;
+      document.getElementById("stats").innerHTML = `
+        <div class="card"><h3>الرصيد المتبقي</h3><p style="font-size:1.5rem;">${t.balance_orders} طلب</p></div>
+        <div class="card"><h3>العمولة المستحقة</h3><p style="font-size:1.5rem;">${t.commission_owed} د.ع</p></div>
+        <div class="card"><h3>سعر التوصيل</h3><p style="font-size:1.5rem;">${t.delivery_fee} د.ع</p></div>
+      `;
+      document.getElementById("balance-info").innerHTML = `
+        <p>الرصيد: <strong>${t.balance_orders}</strong> طلب</p>
+        <p>العمولة: <strong>${t.commission_owed}</strong> د.ع</p>
+      `;
+    }
+
+    (async function init() {
+      currentUser = await requireAuth();
+      if (!currentUser) return;
+
+      const profile = await getProfile(currentUser.id);
+      if (!profile || (profile.role !== "merchant" && profile.role !== "admin")) {
+        window.location.href = "/";
+        return;
+      }
+
+      currentTenant = await getMyTenant();
+
+      if (!currentTenant) {
+        document.getElementById("no-store").style.display = "block";
+        return;
+      }
+
+      document.getElementById("dashboard").style.display = "block";
+      await refreshStats();
+      await loadDashboard();
+    })();
+
+    document.getElementById("create-store-btn")?.addEventListener("click", async () => {
+      const name = document.getElementById("ns-name").value.trim();
+      const slug = document.getElementById("ns-slug").value.trim().toLowerCase();
+      const desc = document.getElementById("ns-desc").value.trim();
+      const delivery = parseFloat(document.getElementById("ns-delivery").value) || 0;
+      const theme = document.getElementById("ns-theme").value;
+      const msg = document.getElementById("ns-msg");
+
+      if (!name) { msg.textContent = "اسم المتجر مطلوب"; return; }
+      if (!/^[a-z0-9-]+$/.test(slug)) {
+        msg.textContent = "الرابط يجب أن يحتوي على أحرف إنجليزية وأرقام وشرطات فقط";
+        return;
+      }
+      msg.textContent = "";
+
+      const { error } = await supabase.from("tenants").insert({
+        owner_id: currentUser.id,
+        store_name: name,
+        store_slug: slug,
+        description: desc,
+        delivery_fee: delivery,
+        theme: theme
+      });
+
+      if (error) { msg.textContent = "خطأ: " + error.message; return; }
+      location.reload();
+    });
+
+    document.getElementById("show-add-product")?.addEventListener("click", () => {
+      document.getElementById("add-product-form").style.display = "block";
+    });
+
+    document.getElementById("save-product-btn")?.addEventListener("click", async () => {
+      const name = document.getElementById("p-name").value.trim();
+      const price = parseFloat(document.getElementById("p-price").value);
+      const stock = parseInt(document.getElementById("p-stock").value);
+      const desc = document.getElementById("p-desc").value.trim();
+      if (!name || isNaN(price) || isNaN(stock)) { alert("املئي الاسم والسعر والكمية"); return; }
+
+      const { error } = await supabase.from("products").insert({
+        tenant_id: currentTenant.id,
+        name, price, stock, description: desc
+      });
+      if (error) { alert(error.message); return; }
+      location.reload();
+    });
+
+    document.getElementById("topup-orders")?.addEventListener("input", function () {
+      const orders = parseInt(this.value) || 0;
+      document.getElementById("topup-cost").textContent =
+        orders > 0 ? `التكلفة: ${(orders / 100) * 15000} د.ع` : "";
+    });
+
+    document.getElementById("topup-btn")?.addEventListener("click", async () => {
+      const orders = parseInt(document.getElementById("topup-orders").value);
+      if (!orders || orders < 1) { alert("أدخلي عدداً صحيحاً"); return; }
+      const amount = (orders / 100) * 15000;
+      const { error } = await supabase.from("topup_requests").insert({
+        tenant_id: currentTenant.id,
+        requested_orders: orders,
+        amount_iqd: amount
+      });
+      if (error) { alert(error.message); return; }
+      alert(`تم إرسال طلب شحن ${orders} طلب بمبلغ ${amount} د.ع. بانتظار تأكيد الإدارة.`);
+    });
+  </script>
+</body>
+</html>
